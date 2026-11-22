@@ -1,0 +1,93 @@
+"""Unit tests for parsing, validation, and the command-line application."""
+
+from pathlib import Path
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from src.assembler import AssemblyError, assemble_text
+
+
+class ParserTests(unittest.TestCase):
+    def test_accepts_decimal_hex_and_comments(self) -> None:
+        program = assemble_text(
+            "# example\nLOAD_CONST 0x237 ; decimal value 567\n"
+            "LOAD\nSTORE, 0x305\nBITREVERSE 130\n"
+        )
+        self.assertEqual(len(program), 4)
+        self.assertEqual(program[0].operand, 567)
+        self.assertEqual(program[2].operand, 773)
+
+    def test_mnemonics_are_case_insensitive(self) -> None:
+        program = assemble_text("load_const 1\nload\nstore 2\nbitreverse 3")
+        self.assertEqual(
+            [item.spec.mnemonic for item in program],
+            ["LOAD_CONST", "LOAD", "STORE", "BITREVERSE"],
+        )
+
+    def test_rejects_unknown_instruction(self) -> None:
+        with self.assertRaisesRegex(AssemblyError, "неизвестная команда"):
+            assemble_text("UNKNOWN 1")
+
+    def test_rejects_missing_or_extra_operands(self) -> None:
+        invalid_programs = ["LOAD_CONST", "LOAD 5", "STORE", "BITREVERSE 1 2"]
+        for source in invalid_programs:
+            with self.subTest(source=source):
+                with self.assertRaises(AssemblyError):
+                    assemble_text(source)
+
+    def test_rejects_non_integer_operand(self) -> None:
+        with self.assertRaisesRegex(AssemblyError, "не является целым числом"):
+            assemble_text("STORE abc")
+
+    def test_rejects_operand_outside_20_bit_range(self) -> None:
+        with self.assertRaisesRegex(AssemblyError, "0..1048575"):
+            assemble_text("LOAD_CONST 1048576")
+
+    def test_rejects_operand_outside_15_bit_range(self) -> None:
+        with self.assertRaisesRegex(AssemblyError, "0..32767"):
+            assemble_text("STORE 32768")
+
+    def test_rejects_negative_operand(self) -> None:
+        with self.assertRaises(AssemblyError):
+            assemble_text("BITREVERSE -1")
+
+    def test_rejects_empty_program(self) -> None:
+        with self.assertRaisesRegex(AssemblyError, "не содержит ни одной команды"):
+            assemble_text("# only a comment\n; still only a comment\n")
+
+
+class CommandLineTests(unittest.TestCase):
+    def test_cli_writes_ir_json_and_test_output(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        source = root / "examples" / "variant10_tests.asm"
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            output = Path(temporary_directory) / "build" / "program.ir.json"
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "src.main",
+                    str(source),
+                    "--output",
+                    str(output),
+                    "--test",
+                ],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("A = 7", result.stdout)
+            self.assertIn("B = 567", result.stdout)
+            self.assertIn("Поле B отсутствует", result.stdout)
+            saved_ir = json.loads(output.read_text(encoding="utf-8"))
+            self.assertEqual(saved_ir["instruction_count"], 4)
+
+
+if __name__ == "__main__":
+    unittest.main()
