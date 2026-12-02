@@ -1,26 +1,17 @@
-"""Instruction definitions for variant 10 of the educational VM."""
-
 from dataclasses import dataclass
-
-
 @dataclass(frozen=True)
 class InstructionSpec:
-    """Describes one instruction's fields and source-language syntax."""
-
     mnemonic: str
     code_a: int
     operand_bits: int | None
     operand_name: str | None
     size_bytes: int
     description: str
-
     @property
     def operand_max(self) -> int | None:
         if self.operand_bits is None:
             return None
         return (1 << self.operand_bits) - 1
-
-
 INSTRUCTIONS: dict[str, InstructionSpec] = {
     "LOAD_CONST": InstructionSpec(
         mnemonic="LOAD_CONST",
@@ -61,9 +52,5 @@ INSTRUCTIONS: dict[str, InstructionSpec] = {
         ),
     ),
 }
-
-
 def get_instruction(mnemonic: str) -> InstructionSpec:
-    """Return an instruction specification or raise KeyError."""
-
     return INSTRUCTIONS[mnemonic.upper()]

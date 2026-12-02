@@ -1,28 +1,17 @@
-"""Source parser and intermediate-representation builder."""
-
 from __future__ import annotations
-
-from dataclasses import dataclass
 import json
-from pathlib import Path
 import re
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
-
 from .instructions import INSTRUCTIONS, InstructionSpec
-
-
 class AssemblyError(ValueError):
-    """Raised when the source program violates the assembler language."""
-
-
+    pass
 @dataclass(frozen=True)
 class ParsedInstruction:
-    """A validated instruction before it is converted to a JSON object."""
-
     spec: InstructionSpec
     operand: int | None
     source_line: int
-
     def to_ir(self) -> dict[str, Any]:
         fields: dict[str, dict[str, Any]] = {
             "A": {"value": self.spec.code_a, "bits": "0-2"}
@@ -33,7 +22,6 @@ class ParsedInstruction:
                 "value": self.operand,
                 "bits": f"3-{self.spec.operand_bits + 2}",
             }
-
         return {
             "source_line": self.source_line,
             "mnemonic": self.spec.mnemonic,
@@ -41,11 +29,7 @@ class ParsedInstruction:
             "fields": fields,
             "description": self.spec.description,
         }
-
-
-def _parse_integer(token: str, line_number: int) -> int:
-    """Parse a decimal or 0x-prefixed integer with a useful error message."""
-
+def parse_integer(token: str, line_number: int) -> int:
     try:
         return int(token, 0)
     except ValueError as exc:
@@ -53,17 +37,10 @@ def _parse_integer(token: str, line_number: int) -> int:
             f"Строка {line_number}: '{token}' не является целым числом. "
             "Допустимы десятичная и шестнадцатеричная записи (0x...)."
         ) from exc
-
-
-def _parse_instruction(line: str, line_number: int) -> ParsedInstruction:
-    """Parse and validate one non-empty source line."""
-
-    # Commas are optional separators, so both `STORE 773` and `STORE, 773`
-    # are accepted. A semicolon or # starts a comment.
+def parse_instruction(line: str, line_number: int) -> ParsedInstruction:
     source = re.split(r"[#;]", line, maxsplit=1)[0].strip()
     if not source:
         raise AssemblyError(f"Строка {line_number}: пустая команда.")
-
     tokens = [part for part in re.split(r"[\s,]+", source) if part]
     mnemonic = tokens[0].upper()
     spec = INSTRUCTIONS.get(mnemonic)
@@ -73,7 +50,6 @@ def _parse_instruction(line: str, line_number: int) -> ParsedInstruction:
             f"Строка {line_number}: неизвестная команда '{tokens[0]}'. "
             f"Поддерживаются: {known}."
         )
-
     expected_count = 1 if spec.operand_bits is None else 2
     if len(tokens) != expected_count:
         if spec.operand_bits is None:
@@ -84,10 +60,9 @@ def _parse_instruction(line: str, line_number: int) -> ParsedInstruction:
             f"Строка {line_number}: неверное число аргументов для "
             f"{spec.mnemonic}: {requirement}."
         )
-
     operand: int | None = None
     if spec.operand_bits is not None:
-        operand = _parse_integer(tokens[1], line_number)
+        operand = parse_integer(tokens[1], line_number)
         assert spec.operand_max is not None
         if not 0 <= operand <= spec.operand_max:
             raise AssemblyError(
@@ -95,28 +70,18 @@ def _parse_instruction(line: str, line_number: int) -> ParsedInstruction:
                 f"должен находиться в диапазоне 0..{spec.operand_max} "
                 f"(поле B занимает {spec.operand_bits} бит)."
             )
-
     return ParsedInstruction(spec, operand, line_number)
-
-
 def assemble_text(source: str) -> list[ParsedInstruction]:
-    """Translate source text into validated intermediate instructions."""
-
     instructions: list[ParsedInstruction] = []
     for line_number, line in enumerate(source.splitlines(), start=1):
         content = re.split(r"[#;]", line, maxsplit=1)[0].strip()
         if not content:
             continue
-        instructions.append(_parse_instruction(line, line_number))
-
+        instructions.append(parse_instruction(line, line_number))
     if not instructions:
         raise AssemblyError("Исходный файл не содержит ни одной команды.")
     return instructions
-
-
 def assemble_file(source_path: Path) -> list[ParsedInstruction]:
-    """Read a UTF-8 source file and assemble it."""
-
     try:
         source = source_path.read_text(encoding="utf-8")
     except OSError as exc:
@@ -124,11 +89,7 @@ def assemble_file(source_path: Path) -> list[ParsedInstruction]:
             f"Не удалось прочитать исходный файл '{source_path}': {exc}"
         ) from exc
     return assemble_text(source)
-
-
 def build_ir(instructions: list[ParsedInstruction]) -> dict[str, Any]:
-    """Build the complete, serializable IR document."""
-
     return {
         "variant": 10,
         "stage": 1,
@@ -136,11 +97,7 @@ def build_ir(instructions: list[ParsedInstruction]) -> dict[str, Any]:
         "instruction_count": len(instructions),
         "instructions": [instruction.to_ir() for instruction in instructions],
     }
-
-
 def write_ir(ir: dict[str, Any], output_path: Path) -> None:
-    """Write IR as readable UTF-8 JSON; create the parent directory if needed."""
-
     try:
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(
@@ -152,11 +109,7 @@ def write_ir(ir: dict[str, Any], output_path: Path) -> None:
             f"Не удалось записать промежуточное представление "
             f"в '{output_path}': {exc}"
         ) from exc
-
-
 def format_ir(instructions: list[ParsedInstruction]) -> str:
-    """Format instructions as field/value pairs, as required by stage 1."""
-
     lines = [
         "ПРОМЕЖУТОЧНОЕ ПРЕДСТАВЛЕНИЕ — ВАРИАНТ 10",
         "=" * 48,

@@ -1,9 +1,6 @@
-"""Command-line entry point for the variant 10 assembler."""
-
 import argparse
-from pathlib import Path
 import sys
-
+from pathlib import Path
 from .assembler import (
     AssemblyError,
     assemble_file,
@@ -11,8 +8,6 @@ from .assembler import (
     format_ir,
     write_ir,
 )
-
-
 def create_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="variant10-assembler",
@@ -37,8 +32,6 @@ def create_parser() -> argparse.ArgumentParser:
         help="вывести на экран поля A и B для каждой команды",
     )
     return parser
-
-
 def main(argv: list[str] | None = None) -> int:
     args = create_parser().parse_args(argv)
     try:
@@ -48,14 +41,11 @@ def main(argv: list[str] | None = None) -> int:
     except AssemblyError as exc:
         print(f"Ошибка ассемблирования: {exc}", file=sys.stderr)
         return 1
-
     print(f"Успешно разобрано команд: {len(instructions)}")
     print(f"Промежуточное представление сохранено: {args.output}")
     if args.test:
         print()
         print(format_ir(instructions))
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())
