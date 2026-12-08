@@ -4,7 +4,28 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+
 from src.assembler import AssemblyError, assemble_text
+def run_stage1_cli(
+    root: Path, output_path: Path
+) -> subprocess.CompletedProcess:
+    source_path = root / "examples" / "variant10_tests.asm"
+    command = [
+        sys.executable,
+        "-m",
+        "src.main",
+        str(source_path),
+        "--output",
+        str(output_path),
+        "--test",
+    ]
+    return subprocess.run(
+        command,
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
 class ParserTests(unittest.TestCase):
     def test_accepts_decimal_hex_and_comments(self) -> None:
         program = assemble_text(
@@ -46,31 +67,22 @@ class ParserTests(unittest.TestCase):
         with self.assertRaisesRegex(AssemblyError, message):
             assemble_text("# only a comment\n; still only a comment\n")
 class CommandLineTests(unittest.TestCase):
-    def test_cli_writes_ir_json_and_test_output(self) -> None:
+    def test_cli_writes_json_file(self) -> None:
         root = Path(__file__).resolve().parents[1]
-        source = root / "examples" / "variant10_tests.asm"
-        with tempfile.TemporaryDirectory() as temporary_directory:
-            output = Path(temporary_directory) / "build" / "program.ir.json"
-            result = subprocess.run(
-                [
-                    sys.executable,
-                    "-m",
-                    "src.main",
-                    str(source),
-                    "--output",
-                    str(output),
-                    "--test",
-                ],
-                cwd=root,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "build" / "program.ir.json"
+            result = run_stage1_cli(root, output)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            saved_ir = json.loads(output.read_text(encoding="utf-8"))
+            self.assertEqual(saved_ir["instruction_count"], 4)
+    def test_cli_prints_intermediate_fields(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "build" / "program.ir.json"
+            result = run_stage1_cli(root, output)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("A = 7", result.stdout)
             self.assertIn("B = 567", result.stdout)
             self.assertIn("Поле B отсутствует", result.stdout)
-            saved_ir = json.loads(output.read_text(encoding="utf-8"))
-            self.assertEqual(saved_ir["instruction_count"], 4)
 if __name__ == "__main__":
     unittest.main()
