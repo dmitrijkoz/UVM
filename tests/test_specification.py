@@ -1,6 +1,5 @@
 import unittest
 from pathlib import Path
-
 from src.assembler import assemble_file, build_ir
 ROOT = Path(__file__).resolve().parents[1]
 class Variant10SpecificationTests(unittest.TestCase):

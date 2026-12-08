@@ -4,7 +4,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-
 from src.assembler import AssemblyError, assemble_text
 def run_stage1_cli(
     root: Path, output_path: Path
